@@ -1,11 +1,13 @@
-# 초보밴드 UP! V7 베타
+# 초보밴드 UP! V8 시험판
+
+최신 상태 및 우선순위는 DEVELOPMENT_GUIDE.md와 V8_TEST.md 참조. 아래 사용 설명 일부는 V7 역사적 설명이며 V8에서 투표/보컬 연습 메뉴는 숨김.
 
 ## 배포 순서
 1. 기존 GitHub 저장소와 기기 내 기록을 백업합니다. 앱의 내 기기 기록 메뉴에서 JSON 백업을 권장합니다. 기존 저장 키는 유지됩니다.
-2. Firebase 프로젝트 choboband-up > Authentication > Sign-in method에서 Google(관리자) 및 Anonymous(친구)를 활성화합니다. Authorized domains에 onix91325-hue.github.io가 있는지 확인합니다.
+2. Firebase 프로젝트 choboband-up > Authentication > Sign-in method에서 Google(관리자) 및 Anonymous(친구)를 활성화합니다. Authorized domains에 choboband.github.io가 있는지 확인합니다.
 3. Firestore Database (default) > Rules에서 동봉한 firestore.rules 전체를 붙여넣고 Publish합니다. 기존 V6 규칙과 교체해야 합니다. 다른 서비스가 DB를 함께 사용한다면 교체 전에 검토합니다. 공개 읽기/쓰기 규칙으로 완화하지 마세요. GitHub에 파일을 올리는 것만으로 규칙은 적용되지 않습니다.
-4. 배포 ZIP을 풀어 내부 파일을 기존 GitHub 저장소 onix91325-hue/Bass-up의 main 최상위에 업로드하고 Commit changes. ZIP 자체를 올리지 않습니다. 기존 Pages main/root 설정은 유지합니다. 구버전 파일을 먼저 전부 삭제할 필요는 없습니다. 구버전 이미지가 이미 공개되어 있다면 해당 이미지도 별도로 제거해야 합니다(커밋 기록에는 남을 수 있음).
-5. https://onix91325-hue.github.io/Bass-up/ 를 Chrome에서 새로고침합니다. 설치 앱 캐시가 남으면 창을 완전히 닫았다가 다시 열어 보세요.
+4. 배포 ZIP을 풀어 내부 파일을 기존 GitHub 저장소 choboband/choboband.github.io (목표 저장소, 실제 변경 확인 필요)의 main 최상위에 업로드하고 Commit changes. ZIP 자체를 올리지 않습니다. 기존 Pages main/root 설정은 유지합니다. 구버전 파일을 먼저 전부 삭제할 필요는 없습니다. 구버전 이미지가 이미 공개되어 있다면 해당 이미지도 별도로 제거해야 합니다(커밋 기록에는 남을 수 있음).
+5. https://choboband.github.io/ 를 Chrome에서 새로고침합니다. 설치 앱 캐시가 남으면 창을 완전히 닫았다가 다시 열어 보세요.
 
 ## 사용
 - 메트로놈, 튜너, 리듬은 로그인 없이 이용. 마이크는 HTTPS 및 사용자 권한 필요. 소리와 화면 유지 기능은 브라우저에 따라 제한됨.
@@ -19,3 +21,7 @@ JavaScript 구문 검사 및 Chromium 모바일 크기에서 HTML 직접 렌더�
 
 ## V8 시험판
 V8_TEST.md에 변경 사항과 미검증 항목 정리.
+
+
+## V8.1 (2026-12-31)
+공개 합주 공지 및 리듬 Compact 개선. 최신 적용 절차, 검증 결과와 미검증 사항은 V8_1_SETUP.md 참조. 기존 V8 설명과 충돌하면 V8_1_SETUP.md 우선.

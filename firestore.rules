@@ -33,6 +33,25 @@ service cloud.firestore {
         && str(d.date,10) && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && d.kind in ['plan','record'] && str(d.text,2000) && d.text.size() > 0 && d.updatedAt == request.time;
     }
+    // Public announcement only; admin UID is provisioned in Firebase Console.
+    function noticeAdmin() {
+      return google() && get(/databases/$(database)/documents/noticeConfig/admin).data.uid == request.auth.uid;
+    }
+    match /noticeConfig/admin {
+      allow get: if noticeAdmin();
+      allow list, create, update, delete: if false;
+    }
+    match /publicNotices/next {
+      allow get: if true;
+      allow list, delete: if false;
+      allow create, update: if noticeAdmin()
+        && request.resource.data.keys().hasAll(['date','time','place','songs','memo','updatedAt'])
+        && request.resource.data.keys().hasOnly(['date','time','place','songs','memo','updatedAt'])
+        && str(request.resource.data.date,10) && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && str(request.resource.data.time,5) && str(request.resource.data.place,120)
+        && str(request.resource.data.songs,1000) && str(request.resource.data.memo,1000)
+        && request.resource.data.updatedAt == request.time;
+    }
     match /bands/{bandId} {
       allow create: if google() && bandData(request.resource.data) && request.resource.data.createdAt == request.time;
       allow get: if member(bandId);
