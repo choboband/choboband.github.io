@@ -1,15 +1,18 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signed() {
+    function google() {
       return request.auth != null && request.auth.token.email_verified == true
         && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
+    function guest() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous'; }
+    function signed() { return google() || guest(); }
+    function part(v) { return v in ['베이스','일렉기타','드럼','보컬','건반']; }
     function owner(b) {
-      return signed() && get(/databases/$(database)/documents/bands/$(b)).data.ownerUid == request.auth.uid;
+      return google() && get(/databases/$(database)/documents/bands/$(b)).data.ownerUid == request.auth.uid;
     }
     function member(b) {
-      return signed() && (owner(b) || exists(/databases/$(database)/documents/bands/$(b)/members/$(request.auth.token.email)));
+      return owner(b) || (google() && exists(/databases/$(database)/documents/bands/$(b)/members/$(request.auth.token.email))) || (guest() && exists(/databases/$(database)/documents/bands/$(b)/requests/$(request.auth.uid)) && get(/databases/$(database)/documents/bands/$(b)/requests/$(request.auth.uid)).data.approved == true);
     }
     function str(v, max) { return v is string && v.size() <= max; }
     function bandData(d) {
@@ -31,17 +34,54 @@ service cloud.firestore {
         && d.kind in ['plan','record'] && str(d.text,2000) && d.text.size() > 0 && d.updatedAt == request.time;
     }
     match /bands/{bandId} {
-      allow create: if signed() && bandData(request.resource.data) && request.resource.data.createdAt == request.time;
-      allow get: if signed() && (resource.data.ownerUid == request.auth.uid || exists(/databases/$(database)/documents/bands/$(bandId)/members/$(request.auth.token.email)));
+      allow create: if google() && bandData(request.resource.data) && request.resource.data.createdAt == request.time;
+      allow get: if member(bandId);
       allow update: if owner(bandId) && bandData(request.resource.data) && request.resource.data.createdAt == resource.data.createdAt;
       allow list, delete: if false;
       match /members/{email} {
-        allow get: if owner(bandId) || (signed() && request.auth.token.email == email);
+        allow get: if owner(bandId) || (google() && request.auth.token.email == email);
         allow list: if owner(bandId);
         allow create, update: if owner(bandId) && str(email,254) && email.matches('^[^@/ ]+@[^@/ ]+$')
           && request.resource.data.keys().hasOnly(['email','addedAt']) && request.resource.data.keys().hasAll(['email','addedAt'])
           && request.resource.data.email == email && request.resource.data.addedAt == request.time;
         allow delete: if owner(bandId);
+      }
+      match /requests/{uid} {
+        allow get: if owner(bandId) || (guest() && request.auth.uid == uid);
+        allow list: if owner(bandId);
+        allow create: if guest() && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/bands/$(bandId))
+          && request.resource.data.keys().hasOnly(['nick','part','approved','createdAt'])
+          && str(request.resource.data.nick,30) && request.resource.data.nick.size() > 0
+          && part(request.resource.data.part) && request.resource.data.approved == false
+          && request.resource.data.createdAt == request.time;
+        allow update: if owner(bandId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approved']) && request.resource.data.approved is bool;
+        allow delete: if owner(bandId);
+      }
+      match /votes/{voteId} {
+        allow read: if member(bandId);
+        allow create, update: if member(bandId)
+          && request.resource.data.keys().hasOnly(['uid','month','songId','updatedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.month is string && request.resource.data.month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+          && voteId == request.auth.uid + '_' + request.resource.data.month
+          && str(request.resource.data.songId,100)
+          && exists(/databases/$(database)/documents/bands/$(bandId)/songs/$(request.resource.data.songId))
+          && get(/databases/$(database)/documents/bands/$(bandId)/songs/$(request.resource.data.songId)).data.status == 'idea'
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if member(bandId) && (resource.data.uid == request.auth.uid || owner(bandId));
+      }
+      match /notes/{noteId} {
+        allow read: if member(bandId);
+        allow create: if member(bandId) && request.resource.data.keys().hasOnly(['songId','part','text','url','uid','updatedAt'])
+          && request.resource.data.uid == request.auth.uid && part(request.resource.data.part)
+          && str(request.resource.data.songId,100) && exists(/databases/$(database)/documents/bands/$(bandId)/songs/$(request.resource.data.songId))
+          && str(request.resource.data.text,1000) && str(request.resource.data.url,1000)
+          && (request.resource.data.url == '' || request.resource.data.url.matches('^https?://.+$'))
+          && (request.resource.data.text.size() > 0 || request.resource.data.url.size() > 0)
+          && request.resource.data.updatedAt == request.time;
+        allow update: if false;
+        allow delete: if member(bandId) && (resource.data.uid == request.auth.uid || owner(bandId));
       }
       match /songs/{songId} {
         allow read: if member(bandId);
