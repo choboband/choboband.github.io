@@ -46,7 +46,8 @@ service cloud.firestore {
       allow list, delete: if false;
       allow create, update: if noticeAdmin()
         && request.resource.data.keys().hasAll(['date','time','place','songs','memo','updatedAt'])
-        && request.resource.data.keys().hasOnly(['date','time','place','songs','memo','updatedAt'])
+        && request.resource.data.keys().hasOnly(['date','time','place','songs','memo','updatedAt','future'])
+        && (!('future' in request.resource.data) || str(request.resource.data.future,1000))
         && str(request.resource.data.date,10) && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && str(request.resource.data.time,5) && str(request.resource.data.place,120)
         && str(request.resource.data.songs,1000) && str(request.resource.data.memo,1000)
@@ -57,6 +58,20 @@ service cloud.firestore {
       allow get: if member(bandId);
       allow update: if owner(bandId) && bandData(request.resource.data) && request.resource.data.createdAt == resource.data.createdAt;
       allow list, delete: if false;
+      match /activity/{activityId} {
+        allow read: if noticeAdmin();
+        allow create, update: if member(bandId) && request.resource.data.uid == request.auth.uid
+          && activityId == request.auth.uid + '_' + request.resource.data.date
+          && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.keys().hasOnly(['uid','date','name','updatedAt','visits','metro','tuner','rhythm','marked'])
+          && str(request.resource.data.name,254) && request.resource.data.updatedAt == request.time
+          && request.resource.data.get('visits',0) is int && request.resource.data.get('visits',0) >= 0
+          && request.resource.data.get('metro',0) is int && request.resource.data.get('metro',0) >= 0
+          && request.resource.data.get('tuner',0) is int && request.resource.data.get('tuner',0) >= 0
+          && request.resource.data.get('rhythm',0) is int && request.resource.data.get('rhythm',0) >= 0
+          && request.resource.data.get('marked',false) is bool;
+        allow delete: if noticeAdmin();
+      }
       match /members/{email} {
         allow get: if owner(bandId) || (google() && request.auth.token.email == email);
         allow list: if owner(bandId);
