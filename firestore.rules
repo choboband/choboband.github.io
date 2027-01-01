@@ -58,6 +58,17 @@ service cloud.firestore {
       allow get: if member(bandId);
       allow update: if owner(bandId) && bandData(request.resource.data) && request.resource.data.createdAt == resource.data.createdAt;
       allow list, delete: if false;
+      match /videos/{videoId} {
+        allow read: if google() && member(bandId);
+        allow create, update: if owner(bandId)
+          && request.resource.data.keys().hasAll(['date','title','videoId','memo','updatedAt'])
+          && request.resource.data.keys().hasOnly(['date','title','videoId','memo','updatedAt'])
+          && str(request.resource.data.date,10) && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && str(request.resource.data.title,120) && request.resource.data.title.size() > 0
+          && str(request.resource.data.videoId,11) && request.resource.data.videoId.matches('^[-_a-zA-Z0-9]{11}$')
+          && str(request.resource.data.memo,1000) && request.resource.data.updatedAt == request.time;
+        allow delete: if owner(bandId);
+      }
       match /activity/{activityId} {
         allow read: if noticeAdmin();
         allow create, update: if member(bandId) && request.resource.data.uid == request.auth.uid
