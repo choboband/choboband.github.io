@@ -8,6 +8,74 @@ let latest={},allowed=false,epoch=0,bandSongs=null,bandUnsub=null,profileUnsub=n
 function renderFuture(d){const root=$('futureSchedules');root.replaceChildren();const now=new Date();const rows=(d?.future||'').split(/\n/).map(x=>x.split('|').map(v=>v.trim())).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x[0])).sort((a,b)=>a[0].localeCompare(b[0]));for(let i=0;i<3;i++){const m=new Date(now.getFullYear(),now.getMonth()+i,1),prefix=m.getFullYear()+'-'+String(m.getMonth()+1).padStart(2,'0');const items=rows.filter(x=>x[0].startsWith(prefix)&&x[0]!==d?.date);if(!items.length&&i===0)continue;for(const item of items.length?items:[[]]){const row=document.createElement('div');row.className='futureSchedule';const label=document.createElement('b'),value=document.createElement('span');label.textContent=(m.getMonth()+1)+'월 합주';value.textContent=item.length?[Number(item[0].slice(8))+'일 ('+'일월화수목금토'[new Date(item[0]+'T12:00:00').getDay()]+')',...item.slice(1)].filter(Boolean).join(' · '):(d?.date?.startsWith(prefix)?'위 일정 참고':'일정 미등록');row.append(label,value);root.append(row)}}}function render(d){latest=d||{};renderFuture(d);const badge=$('dday'),today=new Date();const target=d?.date;const delta=/^\d{4}-\d{2}-\d{2}$/.test(target||'')?Math.round((Date.parse(target)-Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))/86400000):NaN;badge.hidden=!Number.isFinite(delta)||delta<0;badge.textContent=delta===0?'D-Day':'D-'+delta; $('homeNext').textContent=d?.date?[(Number(d.date.slice(0,4))===new Date().getFullYear()?Number(d.date.slice(5,7))+"월 "+Number(d.date.slice(8))+"일":d.date)+" ("+"일월화수목금토"[new Date(d.date+"T12:00:00").getDay()]+")",d.time,d.place].filter(Boolean).join(' · '):'등록된 합주 일정이 없어요.'; const tempos=Object.create(null),names=[];for(const line of (d?.songs||'').split(/\n/)){const raw=line.trim();if(!raw)continue;const match=raw.match(/^(.*?)\s*\|\s*(\d{2,3})\s*(?:BPM)?$/i);const name=match?match[1].trim():raw;names.push(name);if(match&&+match[2]>=30&&+match[2]<=300)tempos[name]=+match[2];}if(bandSongs!==null){const ordered=[...bandSongs].sort((a,b)=>({planned:0,active:0,done:1,idea:2}[a.status]??3)-({planned:0,active:0,done:1,idea:2}[b.status]??3));window.bandSongNames=ordered.map(s=>[s.artist,s.title].filter(Boolean).join(' - '));for(const s of ordered){const n=[s.artist,s.title].filter(Boolean).join(' - ');if(s.bpm)tempos[n]=s.bpm;else delete tempos[n]}}else delete window.bandSongNames;window.publicSongTempos=tempos;$('homeGoal').textContent=names.join('\n')||'연습곡 미정';window.dispatchEvent(new Event('public-tempos')); $('homeGoal').style.whiteSpace='pre-line'; $('publicNotice').textContent=d?.memo||'';}
 onSnapshot(ref,{includeMetadataChanges:true},snap=>{if(!snap.metadata.fromCache){render(snap.data());}},()=>{$('homeNext').textContent='공개 공지를 불러올 수 없어요.';});
 onAuthStateChanged(auth,u=>{profileUnsub?.();bandUnsub?.();bandSongs=null;render(latest);if(!u)return;profileUnsub=onSnapshot(doc(db,'users',u.uid),snap=>{bandUnsub?.();bandSongs=null;render(latest);const b=snap.data()?.activeBand;if(b)bandUnsub=onSnapshot(collection(db,'bands',b,'songs'),ss=>{bandSongs=ss.docs.map(d=>d.data());render(latest)},()=>{bandSongs=null;render(latest)})},()=>{bandSongs=null;render(latest)})});
+// Recent videos are private: render only after the current profile and query are server-confirmed.
+// Listen to metadata-only updates too; cache -> server may not change any document data.
+let videoProfileOff, videoOff, videoEpoch=0, videoBandEpoch=0, videoBand=null;
+function clearRecent(){
+  const r=$('recentVideo'); if(!r)return;
+  r.replaceChildren(); r.hidden=true;
+}
+function recentHeader(){
+  const r=$('recentVideo'); if(!r)return null;
+  r.replaceChildren();
+  const head=document.createElement('div'),h=document.createElement('h2'),all=document.createElement('a');
+  head.className='row spread'; h.textContent='최근 합주 영상';
+  all.className='recentAll'; all.textContent='전체 보기 ›'; all.href='band-cloud.html?tab=videos';
+  head.append(h,all); r.append(head); r.hidden=false; return r;
+}
+function recentStatus(message){
+  const r=recentHeader(); if(!r)return;
+  const p=document.createElement('small'); p.setAttribute('role','status'); p.textContent=message; r.append(p);
+}
+function renderRecent(snapshot){
+  const videos=snapshot.docs.map(d=>d.data()).filter(v=>typeof v.videoId==='string'&&/^[-_a-zA-Z0-9]{11}$/.test(v.videoId))
+    .sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,3);
+  if(!videos.length){recentStatus('등록된 영상이 없어요.');return;}
+  const r=recentHeader(); if(!r)return;
+  const strip=document.createElement('div'); strip.className='recentStrip'; strip.style.setProperty('--video-count',videos.length);
+  for(const v of videos){
+    const a=document.createElement('a'),icon=document.createElement('b'),title=document.createElement('span'),date=document.createElement('small');
+    a.className='recentCard'; a.href='https://www.youtube.com/watch?v='+v.videoId; a.target='_blank'; a.rel='noopener noreferrer';
+    icon.textContent='▶'; title.textContent=v.title||'합주 영상'; title.title=title.textContent; date.textContent=v.date||'';
+    a.append(icon,title,date); strip.append(a);
+  }
+  r.append(strip);
+}
+function stopVideoQuery(){
+  ++videoBandEpoch; videoOff?.(); videoOff=undefined; videoBand=null;
+}
+onAuthStateChanged(auth,u=>{
+  const t=++videoEpoch;
+  videoProfileOff?.(); videoProfileOff=undefined; stopVideoQuery(); clearRecent();
+  if(!u||u.isAnonymous||!u.emailVerified||!u.email)return;
+  recentStatus('합주 영상 연결 확인 중…');
+  videoProfileOff=onSnapshot(doc(db,'users',u.uid),{includeMetadataChanges:true},s=>{
+    if(t!==videoEpoch)return;
+    if(s.metadata.fromCache||s.metadata.hasPendingWrites){
+      stopVideoQuery(); recentStatus('밴드 연결 확인 중… 인터넷 연결을 확인해 주세요.'); return;
+    }
+    const b=s.data()?.activeBand;
+    if(typeof b!=='string'||!b.trim()){stopVideoQuery(); clearRecent(); return;}
+    // Unrelated profile/metadata events must not reset a working video listener.
+    if(videoBand===b&&videoOff)return;
+    stopVideoQuery(); videoBand=b; const bt=videoBandEpoch;
+    recentStatus('최근 합주 영상 불러오는 중…');
+    videoOff=onSnapshot(collection(db,'bands',b,'videos'),{includeMetadataChanges:true},ss=>{
+      if(t!==videoEpoch||bt!==videoBandEpoch)return;
+      if(ss.metadata.fromCache||ss.metadata.hasPendingWrites){recentStatus('영상 서버 확인 중… 인터넷 연결을 확인해 주세요.');return;}
+      renderRecent(ss);
+    },e=>{
+      if(t!==videoEpoch||bt!==videoBandEpoch)return;
+      console.warn('최근 합주 영상 조회 실패',e?.code||'unknown');
+      stopVideoQuery(); recentStatus('영상 접근 권한 또는 연결을 확인해 주세요.');
+    });
+  },e=>{
+    if(t!==videoEpoch)return;
+    console.warn('최근 합주 영상 밴드 연결 확인 실패',e?.code||'unknown');
+    stopVideoQuery(); recentStatus('밴드 연결을 확인해 주세요.');
+  });
+});
+
 // Activity is opt-in and tied to the authenticated UID, never to an IP address.
 import { increment } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 const activityConsent=document.createElement('label');activityConsent.className='check';activityConsent.innerHTML='<input type="checkbox"> 관리자에게 내 접속·기능 사용·연습 도장 기록 제공 (선택)';$('appSettings')?.append(activityConsent);const consent=activityConsent.querySelector('input');
@@ -15,5 +83,3 @@ let activityUser=null,activityBand=null;const dateKey=()=>new Date().toLocaleDat
 async function recordActivity(kind,detail={}){const u=activityUser,b=activityBand;if(!u||!b||!consent.checked)return;const date=detail.date||dateKey();const r=doc(db,'bands',b,'activity',u.uid+'_'+date);let payload={uid:u.uid,date,name:u.displayName||u.email||localStorage.getItem('choboband-nickname')||'친구 참여',updatedAt:serverTimestamp()};if(kind==='practice')payload.marked=!!detail.marked;else payload[kind]=increment(1);try{await setDoc(r,payload,{merge:true})}catch(e){console.warn('활동 기록 저장 실패',e.code)}}
 function visit(){if(document.hidden||!activityUser||!activityBand||!consent.checked)return;const k='up-visit-'+activityUser.uid+'-'+activityBand;let last=Number(localStorage.getItem(k)||0);if(Date.now()-last<30*60000)return;localStorage.setItem(k,String(Date.now()));recordActivity('visits')}
 let activityUnsub;onAuthStateChanged(auth,u=>{activityUnsub?.();activityUser=u;activityBand=null;consent.checked=!!u&&localStorage.getItem('up-consent-'+u.uid)==='yes';consent.disabled=!u;if(u)activityUnsub=onSnapshot(doc(db,'users',u.uid),s=>{activityBand=s.data()?.activeBand||null;visit()})});consent.onchange=()=>{if(activityUser)localStorage.setItem('up-consent-'+activityUser.uid,consent.checked?'yes':'no');visit()};document.addEventListener('visibilitychange',visit);window.addEventListener('up-activity',e=>recordActivity(e.detail.kind,e.detail));window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===document.getElementById('rhythmFrame')?.contentWindow&&e.data?.type==='up-rhythm-complete')recordActivity('rhythm')});
-
-let videoProfileOff,videoOff,videoEpoch=0,videoBandEpoch=0;function clearRecent(){const r=$('recentVideo');r.replaceChildren();r.hidden=true}onAuthStateChanged(auth,u=>{videoEpoch++;videoProfileOff?.();videoOff?.();clearRecent();if(!u||u.isAnonymous)return;const t=videoEpoch;videoProfileOff=onSnapshot(doc(db,'users',u.uid),s=>{videoOff?.();clearRecent();const bt=++videoBandEpoch;const b=s.data()?.activeBand;if(!b)return;videoOff=onSnapshot(collection(db,'bands',b,'videos'),ss=>{if(t!==videoEpoch||bt!==videoBandEpoch||ss.metadata.fromCache)return;clearRecent();const videos=ss.docs.map(d=>d.data()).filter(v=>/^[-_a-zA-Z0-9]{11}$/.test(v.videoId)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,3);if(!videos.length)return;const r=$('recentVideo'),head=document.createElement('div'),h=document.createElement('h2'),all=document.createElement('a'),strip=document.createElement('div');head.className='row spread';h.textContent='최근 합주 영상';all.className='recentAll';all.textContent='전체 보기 ›';all.href='band-cloud.html?tab=videos';head.append(h,all);strip.className='recentStrip';strip.style.setProperty('--video-count',videos.length);for(const v of videos){const a=document.createElement('a'),icon=document.createElement('b'),title=document.createElement('span'),date=document.createElement('small');a.className='recentCard';a.href='https://www.youtube.com/watch?v='+v.videoId;a.target='_blank';a.rel='noopener noreferrer';icon.textContent='▶';title.textContent=v.title||'합주 영상';title.title=title.textContent;date.textContent=v.date||'';a.append(icon,title,date);strip.append(a)}r.append(head,strip);r.hidden=false},()=>{if(t===videoEpoch&&bt===videoBandEpoch)clearRecent()})},()=>{if(t===videoEpoch)clearRecent()})});
