@@ -10,6 +10,7 @@ onSnapshot(ref,{includeMetadataChanges:true},snap=>{if(!snap.metadata.fromCache)
 onAuthStateChanged(auth,u=>{profileUnsub?.();bandUnsub?.();bandSongs=null;render(latest);if(!u)return;profileUnsub=onSnapshot(doc(db,'users',u.uid),snap=>{bandUnsub?.();bandSongs=null;render(latest);const b=snap.data()?.activeBand;if(b)bandUnsub=onSnapshot(collection(db,'bands',b,'songs'),ss=>{bandSongs=ss.docs.map(d=>d.data());render(latest)},()=>{bandSongs=null;render(latest)})},()=>{bandSongs=null;render(latest)})});
 // Recent videos are private: render only after the current profile and query are server-confirmed.
 // Listen to metadata-only updates too; cache -> server may not change any document data.
+let coverOff, recentSnapshot, covers=[];
 let videoProfileOff, videoOff, videoEpoch=0, videoBandEpoch=0, videoBand=null;
 function clearRecent(){
   const r=$('recentVideo'); if(!r)return;
@@ -36,13 +37,13 @@ function renderRecent(snapshot){
   for(const v of videos){
     const a=document.createElement('a'),icon=document.createElement('b'),title=document.createElement('span'),date=document.createElement('small');
     a.className='recentCard'; a.href='https://www.youtube.com/watch?v='+v.videoId; a.target='_blank'; a.rel='noopener noreferrer';
-    icon.textContent='▶'; title.textContent=v.title||'합주 영상'; title.title=title.textContent; date.textContent=v.date||'';
+    icon.textContent='♫';const norm=x=>String(x||'').normalize('NFC').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();const titleKey=norm(v.title);const matches=covers.filter(c=>norm(c.title)&& (titleKey===norm(c.title)||titleKey===norm(c.artist+c.title)||titleKey===norm(c.title+c.artist)));const urls=[...new Set(matches.map(c=>c.coverUrl))];if(!urls.length&&['난춘','새소년난춘','난춘새소년'].includes(titleKey))urls.push('https://is1-ssl.mzstatic.com/image/thumb/Music123/v4/9d/83/29/9d832953-ab16-06cc-d0e1-3adf8f5f9e11/SESONEON_NANCHUN_3000.jpg/600x600cc.webp');if(urls.length===1){const img=document.createElement('img');img.alt='앨범 커버';img.referrerPolicy='no-referrer';img.onerror=()=>{icon.textContent='♫'};img.src=urls[0];icon.replaceChildren(img);} title.textContent=v.title||'합주 영상'; title.title=title.textContent; date.textContent=v.date||'';
     a.append(icon,title,date); strip.append(a);
   }
   r.append(strip);
 }
 function stopVideoQuery(){
-  ++videoBandEpoch; videoOff?.(); videoOff=undefined; videoBand=null;
+  ++videoBandEpoch; coverOff?.();coverOff=undefined;covers=[];recentSnapshot=null; videoOff?.(); videoOff=undefined; videoBand=null;
 }
 onAuthStateChanged(auth,u=>{
   const t=++videoEpoch;
@@ -60,10 +61,11 @@ onAuthStateChanged(auth,u=>{
     if(videoBand===b&&videoOff)return;
     stopVideoQuery(); videoBand=b; const bt=videoBandEpoch;
     recentStatus('최근 합주 영상 불러오는 중…');
+    coverOff=onSnapshot(collection(db,'bands',b,'practiceScores'),{includeMetadataChanges:true},ss=>{if(t!==videoEpoch||bt!==videoBandEpoch)return;covers=[];if(!ss.metadata.fromCache&&!ss.metadata.hasPendingWrites){for(const d of ss.docs){try{const c=JSON.parse(d.data().payload),u=new URL(c.coverUrl);if(u.protocol==='https:'&&!u.username&&!u.password)covers.push({title:c.title,artist:c.artist,coverUrl:u.href})}catch{}}}if(recentSnapshot)renderRecent(recentSnapshot)},()=>{covers=[];if(recentSnapshot)renderRecent(recentSnapshot)});
     videoOff=onSnapshot(collection(db,'bands',b,'videos'),{includeMetadataChanges:true},ss=>{
       if(t!==videoEpoch||bt!==videoBandEpoch)return;
-      if(ss.metadata.fromCache||ss.metadata.hasPendingWrites){recentStatus('영상 서버 확인 중… 인터넷 연결을 확인해 주세요.');return;}
-      renderRecent(ss);
+      if(ss.metadata.fromCache||ss.metadata.hasPendingWrites){recentSnapshot=null;recentStatus('영상 서버 확인 중… 인터넷 연결을 확인해 주세요.');return;}
+      recentSnapshot=ss;renderRecent(ss);
     },e=>{
       if(t!==videoEpoch||bt!==videoBandEpoch)return;
       console.warn('최근 합주 영상 조회 실패',e?.code||'unknown');

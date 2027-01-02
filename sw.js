@@ -1,5 +1,5 @@
-const CACHE='bassup-beginnerband-v10-final-r43';
-const FILES=['./','./index.html','./home-cloud.js','./home-cloud.js?v=43','./daily.js','./daily.js?v=43','./score-practice.html','./score-cloud.js','./score-cloud.js?v=43','./score-ui.js','./score-ui.js?v=43','./band-cloud.html','./band-cloud.js','./band-cloud.js?v=43','./cloud.css','./cloud.css?v=43','./rhythm-practice.html','./manifest.webmanifest','./band-icon-v84-192.png','./band-icon-v84-512.png','./band-icon-v84-180.png'];
+const CACHE='bassup-beginnerband-v10-final-r44';
+const FILES=['./','./index.html','./home-cloud.js','./home-cloud.js?v=44','./daily.js','./daily.js?v=44','./score-practice.html','./score-cloud.js','./score-cloud.js?v=44','./score-ui.js','./score-ui.js?v=44','./band-cloud.html','./band-cloud.js','./band-cloud.js?v=44','./cloud.css','./cloud.css?v=44','./rhythm-practice.html','./manifest.webmanifest','./band-icon-v84-192.png','./band-icon-v84-512.png','./band-icon-v84-180.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('bassup-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
