@@ -3,7 +3,7 @@ import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/11.
 import {getFirestore,doc,collection,getDocFromServer,onSnapshot,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 const app=initializeApp({apiKey:'AIzaSyA0Rb7-rshd-fUxivUjJUp-TjcUR5wXKhE',authDomain:'choboband-up.firebaseapp.com',projectId:'choboband-up',storageBucket:'choboband-up.firebasestorage.app',messagingSenderId:'675611515272',appId:'1:675611515272:web:f7d69e9dbcac4f40f2423d'}),db=getFirestore(app),auth=getAuth(app);
 let epoch=0,offs=[],needsResume=false;
-const status=t=>document.getElementById('cloudStatus').textContent=t;
+const status=t=>{const ok=t.includes('· 공동 악보');const el=document.getElementById('cloudStatus');el.textContent=t;el.hidden=ok;document.getElementById('loginLink').hidden=ok;document.getElementById('reconnect').hidden=ok||!(/실패|오프라인|접근 권한/.test(t));};
 function clear(){epoch++;for(const f of offs)f();offs=[];window.scoreClear()}
 const canBackground=()=>document.getElementById('editor').hidden||!document.getElementById('player').hidden;
 function pauseForBackground(){needsResume=true;clear();status('화면 복귀 시 서버 권한을 다시 확인해요')}
